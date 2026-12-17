@@ -1,0 +1,37 @@
+{
+  "name": "noctis-os",
+  "version": "0.1.0",
+  "description": "NOCTIS — a JavaScript-native operating system with processes, threads, coroutines, and a real network stack.",
+  "type": "module",
+  "bin": {
+    "noctis": "bin/noctis.js"
+  },
+  "scripts": {
+    "start": "node bin/noctis.js",
+    "demo:concurrency": "node bin/noctis.js run /home/guest/demos/concurrency.js",
+    "demo:net": "node bin/noctis.js run /home/guest/demos/net-tour.js",
+    "serve": "node bin/noctis.js serve",
+    "build": "node tools/build-image.mjs",
+    "test": "node --test --test-isolation=none",
+    "verify": "node tools/verify.mjs",
+    "test:files": "node --test --test-isolation=none test/*.test.js",
+    "test:ui": "node tools/ui-verify.mjs",
+    "check:public": "node tools/check-public.mjs"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "author": "Qeggs",
+  "license": "MIT",
+  "private": false,
+  "keywords": [
+    "operating-system",
+    "javascript",
+    "kernel",
+    "vfs",
+    "coroutines",
+    "threads",
+    "tcp",
+    "http"
+  ]
+}

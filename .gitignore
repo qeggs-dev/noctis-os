@@ -1,0 +1,9 @@
+node_modules/
+.noctis/
+*.log
+coverage/
+.DS_Store
+Thumbs.db
+.tmp/
+*.tmp
+*.pid

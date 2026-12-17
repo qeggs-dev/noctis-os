@@ -1,0 +1,11 @@
+NOCTIS 0.1.0 — the night is a computer.
+
+  help                  list built-in commands
+  sysinfo               system + concurrency overview
+  ps / threads / coros  inspect processes, kernel threads and coroutines
+  run /home/guest/demos/concurrency.js
+  run /home/guest/demos/net-tour.js
+  net serve 8080 /www   serve the seed web root
+  net fetch https://example.com
+  dmesg                 recent kernel events
+

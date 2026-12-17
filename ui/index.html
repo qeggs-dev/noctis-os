@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#050912">
+  <meta name="description" content="NOCTIS 夜序 — JavaScript 原生操作系统的夜间天文台控制台：进程、线程、协程、网络与文件系统遥测。">
+  <title>NOCTIS · 夜序 — 夜间天文台控制台</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23060a12'/%3E%3Cellipse cx='32' cy='32' rx='26' ry='10' transform='rotate(-28 32 32)' fill='none' stroke='%2392d9ff' stroke-width='2.5'/%3E%3Cpath d='M32 16l3.5 12.5L48 32l-12.5 3.5L32 48l-3.5-12.5L16 32l12.5-3.5z' fill='%23eef7ff'/%3E%3Ccircle cx='52' cy='16' r='3.5' fill='%23ffb65c'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/assets/dashboard.css">
+  <script defer src="/assets/dashboard.js"></script>
+</head>
+<body data-link="loading">
+  <a class="skip-link" href="#shell-panel">跳到观测终端</a>
+  <canvas id="starfield" class="starfield" aria-hidden="true"></canvas>
+  <noscript><p class="noscript" role="alert">NOCTIS 控制台需要 JavaScript 才能读取遥测并驱动终端。请启用脚本后刷新页面。</p></noscript>
+
+  <div class="app">
+    <header class="masthead" role="banner">
+      <div class="brand">
+        <svg class="brand__sigil" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+          <ellipse class="sigil-orbit" cx="32" cy="32" rx="27" ry="10.5" transform="rotate(-28 32 32)"/>
+          <ellipse class="sigil-orbit sigil-orbit--soft" cx="32" cy="32" rx="27" ry="10.5" transform="rotate(28 32 32)"/>
+          <circle class="sigil-dial-ticks" cx="32" cy="32" r="20.5"/>
+          <circle class="sigil-dial" cx="32" cy="32" r="16.5"/>
+          <path class="sigil-star" d="M32 17.5l3 11.5 11.5 3-11.5 3-3 11.5-3-11.5L17.5 32l11.5-3z"/>
+          <circle class="sigil-amber" cx="52.6" cy="17" r="2.5"/>
+          <circle class="sigil-ice" cx="9.2" cy="43.6" r="1.6"/>
+        </svg>
+        <div class="brand__type">
+          <div class="brand__title-row">
+            <h1 class="brand__name" id="brand-name">NOCTIS</h1>
+            <span class="brand__cn" lang="zh-CN">夜序</span>
+          </div>
+          <p class="brand__tagline" id="identity-tagline">夜间天文台 · JavaScript 原生操作系统</p>
+        </div>
+      </div>
+      <div class="masthead__right">
+        <div class="station" role="group" aria-label="观测站身份">
+          <span class="station__label">STATION · 观测站</span>
+          <span class="station__value"><span id="station-user">guest</span><span class="station__at" aria-hidden="true">@</span><span id="station-host">noctis</span><span class="station__ver" id="station-version">v—</span></span>
+        </div>
+        <div class="link-pill" id="link-status" data-state="loading" role="status" aria-live="polite">
+          <span class="link-pill__beacon" aria-hidden="true"></span>
+          <span class="link-pill__label" lang="en">LINK</span>
+          <span id="link-status-text">校准遥测…</span>
+        </div>
+        <div class="clock" role="group" aria-label="观测台时钟">
+          <time class="clock__time" id="clock-time">--:--:--</time>
+          <div class="clock__meta">
+            <span id="clock-date">----.--.--</span>
+            <span id="clock-weekday">—</span>
+            <span id="clock-zone">UTC</span>
+          </div>
+          <div class="clock__uptime"><span class="clock__uptime-label" lang="en">UPTIME</span><span id="uptime">T+ --:--:--</span></div>
+        </div>
+      </div>
+    </header>
+
+    <div class="meridian" aria-hidden="true">
+      <span>+00°</span>
+      <span class="meridian__center"><span class="meridian__long" lang="en">Observation Deck · </span>观测甲板</span>
+      <span>+90°</span>
+    </div>
+
+    <div class="link-banner" id="link-banner" role="alert" hidden>
+      <svg class="link-banner__glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3 22 20H2L12 3Z"/><path d="M12 9v5M12 17v.5"/></svg>
+      <div class="link-banner__copy">
+        <strong id="link-banner-title">遥测链路中断 · 正在自动重试</strong>
+        <p id="link-banner-detail">无法取得 /api/state。正在每 2 秒自动重试。</p>
+      </div>
+      <button type="button" class="btn btn--alert" id="retry-button">重新校准 <span class="btn__en" lang="en">retry</span></button>
+    </div>
+
+    <main class="deck" id="main">
+      <section class="overview" id="overview-panel" aria-labelledby="overview-title">
+        <header class="overview__head">
+          <div class="overview__intro">
+            <p class="kicker"><span class="index-chip" aria-hidden="true">00</span><span lang="en">Orbital Overview</span><span class="kicker__sep" aria-hidden="true">/</span><span>轨道总览</span></p>
+            <h2 class="overview__title" id="overview-title">今夜观测 <span class="overview__count" id="overview-tracked">—</span> 条执行轨迹<span class="overview__period" aria-hidden="true">。</span></h2>
+            <p class="overview__lede" id="overview-lede">遥测正在校准，第一帧状态抵达后点亮星图。</p>
+          </div>
+          <dl class="watch-meta" aria-label="观测台时间与节点">
+            <div><dt><span lang="en">BOOT</span> 开机</dt><dd id="boot-at">—</dd></div>
+            <div><dt><span lang="en">SYNC</span> 校准</dt><dd id="last-sync">待命</dd></div>
+            <div><dt><span lang="en">NODE</span> 运行时</dt><dd id="watch-node">—</dd></div>
+          </dl>
+        </header>
+        <div class="overview__instruments">
+          <figure class="orbit" aria-labelledby="orbit-cap">
+            <svg class="orbit__map" id="orbit-map" viewBox="0 0 380 260" role="img" aria-labelledby="orbit-title orbit-desc">
+              <title id="orbit-title">轨道星图</title>
+              <desc id="orbit-desc">轨道星图：正在校准遥测。</desc>
+              <defs>
+                <radialGradient id="core-glow" cx="50%" cy="50%" r="50%">
+                  <stop offset="0%" stop-color="#dff4ff" stop-opacity=".62"/>
+                  <stop offset="45%" stop-color="#92d9ff" stop-opacity=".18"/>
+                  <stop offset="100%" stop-color="#92d9ff" stop-opacity="0"/>
+                </radialGradient>
+                <linearGradient id="sweep-fade" x1="190" y1="130" x2="332" y2="130" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#92d9ff" stop-opacity="0"/>
+                  <stop offset="100%" stop-color="#92d9ff" stop-opacity=".2"/>
+                </linearGradient>
+              </defs>
+              <g class="orbit__axis" aria-hidden="true">
+                <line x1="190" y1="22" x2="190" y2="238"/>
+                <line x1="24" y1="130" x2="356" y2="130"/>
+                <ellipse class="orbit__ticks" cx="190" cy="130" rx="157" ry="99"/>
+              </g>
+              <g class="orbit__rings" aria-hidden="true">
+                <ellipse cx="190" cy="130" rx="50" ry="29"/>
+                <ellipse cx="190" cy="130" rx="96" ry="56"/>
+                <ellipse cx="190" cy="130" rx="140" ry="83"/>
+              </g>
+              <g class="orbit__coords" aria-hidden="true">
+                <text x="30" y="50">00h</text>
+                <text x="350" y="50" text-anchor="end">06h</text>
+                <text x="30" y="224">18h</text>
+                <text x="350" y="224" text-anchor="end">12h</text>
+              </g>
+              <g class="orbit__sweep" aria-hidden="true">
+                <path d="M190 130 L332 130 L316 92 Z" fill="url(#sweep-fade)"/>
+                <line x1="190" y1="130" x2="332" y2="130"/>
+              </g>
+              <g id="orbit-nodes" aria-hidden="true"></g>
+              <g class="orbit__core" aria-hidden="true">
+                <circle cx="190" cy="130" r="30" fill="url(#core-glow)"/>
+                <circle cx="190" cy="130" r="10"/>
+                <path d="M190 119l2.6 8.4 8.4 2.6-8.4 2.6-2.6 8.4-2.6-8.4-8.4-2.6 8.4-2.6z"/>
+              </g>
+            </svg>
+            <figcaption class="orbit__caption" id="orbit-cap">
+              <span class="orbit__cap-title"><span lang="en">Orbit Map</span> · 轨道星图</span>
+              <ul class="orbit__legend" aria-label="轨道图例">
+                <li><span class="legend-dot legend-dot--process" aria-hidden="true"></span>进程 <b id="orbit-legend-processes">—</b></li>
+                <li><span class="legend-dot legend-dot--thread" aria-hidden="true"></span>线程 <b id="orbit-legend-threads">—</b></li>
+                <li><span class="legend-dot legend-dot--coroutine" aria-hidden="true"></span>协程 <b id="orbit-legend-coroutines">—</b></li>
+              </ul>
+            </figcaption>
+          </figure>
+          <div class="metrics" role="group" aria-label="核心指标">
+            <article class="metric" data-kind="processes">
+              <div class="metric__head">
+                <h3 class="metric__label">进程 <span lang="en">Processes</span></h3>
+                <svg class="metric__glyph" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><rect x="3" y="3" width="10" height="10" rx="1.5"/><path d="M7 7h10v10H7z"/></svg>
+              </div>
+              <p class="metric__value"><span id="stat-processes">—</span><span class="metric__unit" lang="en">proc</span></p>
+              <p class="metric__sub" id="stat-processes-sub">等待遥测…</p>
+            </article>
+            <article class="metric" data-kind="threads">
+              <div class="metric__head">
+                <h3 class="metric__label">线程 <span lang="en">Threads</span></h3>
+                <svg class="metric__glyph" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M4 4v12M10 4v12M16 4v12"/><circle cx="4" cy="8" r="1.5" fill="currentColor" stroke="none"/><circle cx="10" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="16" cy="6" r="1.5" fill="currentColor" stroke="none"/></svg>
+              </div>
+              <p class="metric__value"><span id="stat-threads">—</span><span class="metric__unit" lang="en">thread</span></p>
+              <p class="metric__sub" id="stat-threads-sub">等待遥测…</p>
+            </article>
+            <article class="metric" data-kind="coroutines">
+              <div class="metric__head">
+                <h3 class="metric__label">协程 <span lang="en">Coroutines</span></h3>
+                <svg class="metric__glyph" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M16 8a6.5 6.5 0 1 0 .3 3.4"/><path d="M16.5 3.5v4.6h-4.6"/></svg>
+              </div>
+              <p class="metric__value"><span id="stat-coroutines">—</span><span class="metric__unit" lang="en">coro</span></p>
+              <p class="metric__sub" id="stat-coroutines-sub">等待遥测…</p>
+            </article>
+            <article class="metric" data-kind="network">
+              <div class="metric__head">
+                <h3 class="metric__label">网络 <span lang="en">Network</span></h3>
+                <svg class="metric__glyph" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="1.8" fill="currentColor" stroke="none"/><path d="M6.3 6.3a5.2 5.2 0 0 0 0 7.4M13.7 6.3a5.2 5.2 0 0 1 0 7.4M3.3 3.3a9.5 9.5 0 0 0 0 13.4M16.7 3.3a9.5 9.5 0 0 1 0 13.4"/></svg>
+              </div>
+              <p class="metric__value"><span id="stat-network">—</span><span class="metric__unit" lang="en">listeners</span></p>
+              <p class="metric__sub" id="stat-network-sub">等待遥测…</p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <aside class="panel shell" id="shell-panel" aria-labelledby="shell-title" tabindex="-1">
+        <header class="shell__head">
+          <div class="shell__heading">
+            <div class="panel__heading">
+              <span class="index-chip" aria-hidden="true">06</span>
+              <h2 class="panel__title" id="shell-title">观测终端 <span class="panel__en" lang="en">Shell</span></h2>
+            </div>
+            <p class="shell__context"><span id="shell-prompt">guest@noctis</span><span class="shell__context-sep" aria-hidden="true">:</span><span id="shell-cwd">…</span></p>
+          </div>
+          <span class="shell__state" id="shell-state" data-state="idle" role="status" aria-live="polite">待命</span>
+        </header>
+        <div class="shell__transcript" id="shell-transcript" role="log" aria-live="polite" aria-relevant="additions text" aria-label="Shell 命令与输出" tabindex="0">
+          <div class="shell__welcome" id="shell-welcome">
+            <p class="shell__welcome-title"><span class="shell__welcome-star" aria-hidden="true">✦</span> 观测终端已就绪</p>
+            <p>输入命令后按 <kbd>Enter</kbd> 执行；<kbd>Shift</kbd>+<kbd>Enter</kbd> 换行，<kbd>Esc</kbd> 清空，<kbd>↑</kbd>/<kbd>↓</kbd> 翻阅历史。</p>
+            <p class="shell__welcome-dim">也可以点选下方快捷指令。命令经同源 <code>/api/exec</code> 送达内核，输出会留在本页记录里。</p>
+          </div>
+        </div>
+        <div class="shell__quick">
+          <span class="shell__quick-label" id="quick-label">快捷指令 <span lang="en">Quick Commands</span></span>
+          <div class="quick-row" id="quick-commands" role="group" aria-labelledby="quick-label">
+            <button type="button" class="quick-btn" id="quick-ps" data-command="ps" aria-label="运行 ps：查看进程表" title="查看进程表">ps</button>
+            <button type="button" class="quick-btn" id="quick-threads" data-command="threads" aria-label="运行 threads：查看线程表" title="查看线程表">threads</button>
+            <button type="button" class="quick-btn" id="quick-coros" data-command="coros" aria-label="运行 coros：查看协程表" title="查看协程表">coros</button>
+            <button type="button" class="quick-btn" id="quick-netstat" data-command="netstat" aria-label="运行 netstat：查看网络状态" title="查看网络状态">netstat</button>
+            <button type="button" class="quick-btn" id="quick-uptime" data-command="uptime" aria-label="运行 uptime：查看运行时长" title="查看运行时长">uptime</button>
+          </div>
+        </div>
+        <form class="composer" id="shell-form" novalidate autocomplete="off">
+          <div class="composer__frame">
+            <span class="composer__sigil" aria-hidden="true">❯</span>
+            <label class="sr-only" for="shell-input">Shell 命令输入</label>
+            <textarea class="composer__input" id="shell-input" name="command" rows="1" placeholder="输入命令，Enter 执行…" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send" aria-describedby="shell-hints"></textarea>
+          </div>
+          <div class="composer__bar">
+            <p class="shell__hints" id="shell-hints"><span><kbd>Enter</kbd> 执行</span><span><kbd>Shift</kbd>+<kbd>Enter</kbd> 换行</span><span><kbd>Esc</kbd> 清空</span><span><kbd>↑</kbd><kbd>↓</kbd> 历史</span></p>
+            <div class="composer__actions">
+              <button type="button" class="btn btn--ghost newline-btn" id="newline-btn" aria-label="在光标处插入换行">↵ 换行</button>
+              <button type="submit" class="btn btn--primary" id="shell-run"><span class="run-mark" aria-hidden="true">▸</span> 执行 <span class="btn__en" lang="en">run</span></button>
+            </div>
+          </div>
+        </form>
+      </aside>
+
+      <section class="panel processes" id="panel-processes" aria-labelledby="processes-title">
+        <header class="panel__head">
+          <div class="panel__heading">
+            <span class="index-chip" aria-hidden="true">01</span>
+            <h2 class="panel__title" id="processes-title">进程 <span class="panel__en" lang="en">Processes</span></h2>
+            <span class="count-chip" id="processes-count">—</span>
+          </div>
+          <p class="panel__note">独立 VM 上下文 <span aria-hidden="true">·</span> 共享 VFS</p>
+        </header>
+        <div class="table-scroll" role="region" aria-label="进程表，可滚动" tabindex="0">
+          <table class="data-table" id="process-table">
+            <caption class="sr-only">NOCTIS 进程表：PID、PPID、命令名、状态、线程数与启动时间</caption>
+            <thead>
+              <tr>
+                <th scope="col">PID</th>
+                <th scope="col" class="hide-sm">PPID</th>
+                <th scope="col">命令名</th>
+                <th scope="col">状态</th>
+                <th scope="col" class="is-num">线程</th>
+                <th scope="col" class="hide-sm">启动</th>
+              </tr>
+            </thead>
+            <tbody id="processes-body">
+              <tr class="placeholder-row"><td colspan="6">
+                <div class="empty-state">
+                  <span class="empty-state__star" aria-hidden="true">✦</span>
+                  <p class="empty-state__title placeholder__loading">正在校准遥测…</p>
+                  <p class="empty-state__hint placeholder__loading">首帧状态抵达后，这里会亮起。</p>
+                  <p class="empty-state__title placeholder__offline">遥测离线</p>
+                  <p class="empty-state__hint placeholder__offline">尚未取得进程数据；链路恢复后自动重绘。</p>
+                </div>
+              </td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel concurrency" id="panel-concurrency" aria-labelledby="concurrency-title">
+        <header class="panel__head">
+          <div class="panel__heading">
+            <span class="index-chip" aria-hidden="true">02</span>
+            <h2 class="panel__title" id="concurrency-title">并发轨道 <span class="panel__en" lang="en">Threads · Coroutines</span></h2>
+          </div>
+          <div class="tabs" role="tablist" aria-label="并发原语视图">
+            <button type="button" class="tab" id="tab-threads" role="tab" aria-selected="true" aria-controls="panel-threads" tabindex="0" data-tab="threads">线程 <span class="tab__en" lang="en">Threads</span> <span class="tab__count" id="tab-threads-count">—</span></button>
+            <button type="button" class="tab" id="tab-coroutines" role="tab" aria-selected="false" aria-controls="panel-coroutines" tabindex="-1" data-tab="coroutines">协程 <span class="tab__en" lang="en">Coroutines</span> <span class="tab__count" id="tab-coroutines-count">—</span></button>
+          </div>
+        </header>
+        <div class="tabpanel" id="panel-threads" role="tabpanel" aria-labelledby="tab-threads">
+          <div class="table-scroll" role="region" aria-label="线程表，可滚动" tabindex="0">
+            <table class="data-table" id="threads-table">
+              <caption class="sr-only">内核线程表：TID、PID、名称、状态与启动时间</caption>
+              <thead>
+                <tr>
+                  <th scope="col">TID</th>
+                  <th scope="col" class="hide-sm">PID</th>
+                  <th scope="col">名称</th>
+                  <th scope="col">状态</th>
+                  <th scope="col" class="hide-sm">启动</th>
+                </tr>
+              </thead>
+              <tbody id="threads-body">
+                <tr class="placeholder-row"><td colspan="5">
+                  <div class="empty-state">
+                    <span class="empty-state__star" aria-hidden="true">✦</span>
+                    <p class="empty-state__title placeholder__loading">正在校准遥测…</p>
+                    <p class="empty-state__hint placeholder__loading">线程是有名字的内核执行流。</p>
+                    <p class="empty-state__title placeholder__offline">遥测离线</p>
+                    <p class="empty-state__hint placeholder__offline">尚未取得线程数据；链路恢复后自动重绘。</p>
+                  </div>
+                </td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="tabpanel" id="panel-coroutines" role="tabpanel" aria-labelledby="tab-coroutines" hidden>
+          <div class="table-scroll" role="region" aria-label="协程表，可滚动" tabindex="0">
+            <table class="data-table" id="coroutines-table">
+              <caption class="sr-only">用户态协程表：CID、PID、TID、名称、状态、步数与创建时间</caption>
+              <thead>
+                <tr>
+                  <th scope="col">CID</th>
+                  <th scope="col" class="hide-sm">PID</th>
+                  <th scope="col" class="hide-sm">TID</th>
+                  <th scope="col">名称</th>
+                  <th scope="col">状态</th>
+                  <th scope="col" class="is-num">步数</th>
+                  <th scope="col" class="hide-sm">创建</th>
+                </tr>
+              </thead>
+              <tbody id="coroutines-body">
+                <tr class="placeholder-row"><td colspan="7">
+                  <div class="empty-state">
+                    <span class="empty-state__star" aria-hidden="true">✦</span>
+                    <p class="empty-state__title placeholder__loading">正在校准遥测…</p>
+                    <p class="empty-state__hint placeholder__loading">协程在同一个线程里显式 yield 让出。</p>
+                    <p class="empty-state__title placeholder__offline">遥测离线</p>
+                    <p class="empty-state__hint placeholder__offline">尚未取得协程数据；链路恢复后自动重绘。</p>
+                  </div>
+                </td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel network" id="panel-network" aria-labelledby="network-title">
+        <header class="panel__head">
+          <div class="panel__heading">
+            <span class="index-chip" aria-hidden="true">03</span>
+            <h2 class="panel__title" id="network-title">网络 <span class="panel__en" lang="en">Network</span></h2>
+            <span class="count-chip" id="network-count">—</span>
+          </div>
+          <p class="panel__note">真实 TCP / HTTP(S) 栈 <span aria-hidden="true">·</span> 同源观测</p>
+        </header>
+        <dl class="net-stats" aria-label="网络统计">
+          <div class="net-stat" id="net-cell-requests"><dt>请求 <span lang="en">REQ</span></dt><dd id="net-requests">—</dd></div>
+          <div class="net-stat" id="net-cell-active"><dt>在途 <span lang="en">ACT</span></dt><dd id="net-active">—</dd></div>
+          <div class="net-stat" id="net-cell-errors"><dt>错误 <span lang="en">ERR</span></dt><dd id="net-errors">—</dd></div>
+          <div class="net-stat" id="net-cell-dns"><dt>解析 <span lang="en">DNS</span></dt><dd id="net-dns">—</dd></div>
+          <div class="net-stat" id="net-cell-connections"><dt>连接 <span lang="en">CONN</span></dt><dd id="net-connections">—</dd></div>
+          <div class="net-stat" id="net-cell-sent"><dt>发送 <span lang="en">SENT</span></dt><dd id="net-sent">—</dd></div>
+          <div class="net-stat" id="net-cell-received"><dt>接收 <span lang="en">RECV</span></dt><dd id="net-received">—</dd></div>
+          <div class="net-stat" id="net-cell-listeners"><dt>监听 <span lang="en">LISTEN</span></dt><dd id="net-listeners">—</dd></div>
+        </dl>
+        <div class="subhead">
+          <h3 class="subhead__title">监听座 <span class="subhead__en" lang="en">Listeners</span></h3>
+          <span class="count-chip" id="listeners-count">—</span>
+        </div>
+        <div class="listeners" id="listeners-list">
+          <div class="empty-state">
+            <span class="empty-state__star" aria-hidden="true">✦</span>
+            <p class="empty-state__title placeholder__loading">正在扫描监听座…</p>
+            <p class="empty-state__hint placeholder__loading">开放端口会在这里亮起。</p>
+            <p class="empty-state__title placeholder__offline">遥测离线</p>
+            <p class="empty-state__hint placeholder__offline">尚未取得监听器数据；链路恢复后自动重绘。</p>
+          </div>
+        </div>
+        <div class="subhead">
+          <h3 class="subhead__title">最近请求 <span class="subhead__en" lang="en">Requests</span></h3>
+          <span class="count-chip" id="requests-count">—</span>
+        </div>
+        <div class="table-scroll table-scroll--y" id="requests-scroll" role="region" aria-label="最近 HTTP 请求，可滚动" tabindex="0">
+          <table class="data-table requests-table" id="requests-table">
+            <caption class="sr-only">最近 HTTP 请求：时间、方法、URL、状态、耗时与字节数（最新在前）</caption>
+            <thead>
+              <tr>
+                <th scope="col" class="hide-sm">时间</th>
+                <th scope="col">方法</th>
+                <th scope="col">URL</th>
+                <th scope="col">状态</th>
+                <th scope="col" class="is-num">耗时</th>
+                <th scope="col" class="is-num hide-sm">字节</th>
+              </tr>
+            </thead>
+            <tbody id="requests-body">
+              <tr class="placeholder-row"><td colspan="6">
+                <div class="empty-state">
+                  <span class="empty-state__star" aria-hidden="true">✦</span>
+                  <p class="empty-state__title placeholder__loading">正在接入网络遥测…</p>
+                  <p class="empty-state__hint placeholder__loading">请求航迹抵达后依次排列在这里。</p>
+                  <p class="empty-state__title placeholder__offline">遥测离线</p>
+                  <p class="empty-state__hint placeholder__offline">尚未取得请求数据；链路恢复后自动重绘。</p>
+                </div>
+              </td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="wire">
+          <div class="subhead subhead--tight">
+            <h3 class="subhead__title">网络事件 <span class="subhead__en" lang="en">Recent</span></h3>
+            <span class="count-chip" id="recent-count">—</span>
+          </div>
+          <ul class="wire-list" id="network-recent" aria-label="最近网络事件">
+            <li class="wire-item placeholder__loading">正在接入网络遥测…</li>
+            <li class="wire-item placeholder__offline">遥测离线</li>
+          </ul>
+        </div>
+      </section>
+
+      <div class="lower">
+        <section class="panel filesystem" id="panel-filesystem" aria-labelledby="filesystem-title">
+          <header class="panel__head">
+            <div class="panel__heading">
+              <span class="index-chip" aria-hidden="true">04</span>
+              <h2 class="panel__title" id="filesystem-title">文件系统 <span class="panel__en" lang="en">VFS</span></h2>
+            </div>
+            <p class="panel__note">内存树 <span aria-hidden="true">·</span> 共享挂载</p>
+          </header>
+          <p class="fs-hero"><span class="fs-hero__value" id="fs-bytes">—</span><span class="fs-hero__label"><span lang="en">Footprint</span> 占用</span></p>
+          <div class="fs-bar" id="fs-bar" role="img" aria-label="节点构成：等待遥测">
+            <span class="fs-bar__files" id="fs-bar-files" hidden></span>
+            <span class="fs-bar__dirs" id="fs-bar-dirs" hidden></span>
+          </div>
+          <dl class="fs-counts">
+            <div><dt>文件 <span lang="en">Files</span></dt><dd id="fs-files">—</dd></div>
+            <div><dt>目录 <span lang="en">Dirs</span></dt><dd id="fs-dirs">—</dd></div>
+            <div><dt>节点 <span lang="en">Nodes</span></dt><dd id="fs-nodes">—</dd></div>
+          </dl>
+          <p class="fs-note" id="fs-ratio">等待遥测。</p>
+        </section>
+
+        <section class="panel events" id="panel-events" aria-labelledby="events-title">
+          <header class="panel__head">
+            <div class="panel__heading">
+              <span class="index-chip" aria-hidden="true">05</span>
+              <h2 class="panel__title" id="events-title">事件日志 <span class="panel__en" lang="en">Event Log</span></h2>
+              <span class="count-chip" id="events-count">—</span>
+            </div>
+            <p class="panel__note">最新在上 <span aria-hidden="true">·</span> seq 单调递增</p>
+          </header>
+          <div class="events-scroll" id="events-scroll" role="region" aria-label="事件日志，可滚动" tabindex="0">
+            <ol class="event-list" id="events-list">
+              <li class="empty-state">
+                <span class="empty-state__star" aria-hidden="true">✦</span>
+                <p class="empty-state__title placeholder__loading">正在监听内核频道…</p>
+                <p class="empty-state__hint placeholder__loading">事件抵达后会按 seq 倒序排列。</p>
+                <p class="empty-state__title placeholder__offline">遥测离线</p>
+                <p class="empty-state__hint placeholder__offline">尚未取得事件数据；链路恢复后自动重绘。</p>
+              </li>
+            </ol>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <footer class="colophon" role="contentinfo">
+      <p class="colophon__brand"><span class="colophon__mark" aria-hidden="true">✦</span> <span lang="en">NOCTIS</span> <span id="footer-version">v—</span><span class="colophon__sep" aria-hidden="true">/</span>夜序 · 夜间天文台</p>
+      <p class="colophon__sys"><span>node <b id="footer-node">—</b></span><span><b id="footer-platform">—</b></span><span>RSS / HEAP <b id="footer-memory">—</b></span></p>
+      <p class="colophon__cadence">遥测节律 <b>2.0 s</b><span class="colophon__sep" aria-hidden="true">·</span>同源轮询<span class="colophon__sep" aria-hidden="true">·</span>零外部依赖</p>
+    </footer>
+  </div>
+
+  <div id="shell-announcer" class="sr-only" role="status" aria-live="polite"></div>
+</body>
+</html>
