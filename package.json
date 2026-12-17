@@ -33,5 +33,13 @@
     "threads",
     "tcp",
     "http"
-  ]
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/qeggs-dev/noctis-os.git"
+  },
+  "homepage": "https://github.com/qeggs-dev/noctis-os#readme",
+  "bugs": {
+    "url": "https://github.com/qeggs-dev/noctis-os/issues"
+  }
 }

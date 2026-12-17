@@ -2,6 +2,8 @@
 
 **A JavaScript-native operating system — the night is a computer.**
 
+[GitHub 仓库](https://github.com/qeggs-dev/noctis-os) · [MIT License](LICENSE)
+
 ![NOCTIS 夜间天文台控制台](docs/screenshots/control-room.png)
 
 NOCTIS 是一个用 JavaScript 从零实现的操作系统原型：拥有自己的 **VFS、进程、内核线程、用户态协程、Shell、HTTP(S)/TCP 网络子系统**，以及一座可选的夜间天文台控制台。
