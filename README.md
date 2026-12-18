@@ -1,5 +1,7 @@
 # NOCTIS / 夜序
 
+> **更正（2026-12-18）**：本仓库是 Node.js 宿主内的 JavaScript 原型，**不是能在裸机上运行的操作系统**。裸机修正版见 [qeggs-dev/noctis-metal](https://github.com/qeggs-dev/noctis-metal)。
+
 **A JavaScript-native operating system — the night is a computer.**
 
 [GitHub 仓库](https://github.com/qeggs-dev/noctis-os) · [MIT License](LICENSE)
